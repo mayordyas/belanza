@@ -36,6 +36,13 @@ try {
     $valid_items = [];
     
     foreach ($cart_items as $product_id => $quantity) {
+        // Handle both old format (product_id => quantity) and new format (product_id => array)
+        if (is_array($quantity)) {
+            $actual_quantity = $quantity['quantity'];
+        } else {
+            $actual_quantity = $quantity;
+        }
+        
         // Get product details and check stock
         $stmt = $pdo->prepare("SELECT id, name, price, stock FROM products WHERE id = ? AND status = 'active'");
         $stmt->execute([$product_id]);
@@ -45,17 +52,17 @@ try {
             throw new Exception("Produk dengan ID $product_id tidak ditemukan");
         }
         
-        if ($product['stock'] < $quantity) {
+        if ($product['stock'] < $actual_quantity) {
             throw new Exception("Stok produk {$product['name']} tidak mencukupi");
         }
         
-        $item_subtotal = $product['price'] * $quantity;
+        $item_subtotal = $product['price'] * $actual_quantity;
         $subtotal += $item_subtotal;
         
         $valid_items[] = [
-            'product_id' => $product_id,
+            'product_id' => $product['id'],
             'product_name' => $product['name'],
-            'quantity' => $quantity,
+            'quantity' => $actual_quantity,
             'price' => $product['price'],
             'subtotal' => $item_subtotal
         ];
@@ -70,27 +77,92 @@ try {
         $cod_fee = 5000;
     }
     
-    // Calculate total amount
-    $total_amount = $subtotal + $shipping_cost + $cod_fee;
+    // Handle promo code discount
+    $promo_discount = 0;
+    $promo_code_used = null;
     
-    // Prepare shipping address
-    $shipping_address = $_POST['address'] . ', ' . $_POST['city'] . ', ' . $_POST['province'] . ' ' . $_POST['postal_code'];
-    if (!empty($_POST['notes'])) {
-        $shipping_address .= "\nCatatan: " . $_POST['notes'];
+    if (!empty($_POST['promo_code'])) {
+        $promo_code = strtoupper(trim($_POST['promo_code']));
+        
+        // Validate promo code
+        $stmt = $pdo->prepare("
+            SELECT * FROM promo_codes 
+            WHERE code = ? 
+            AND is_active = 1 
+            AND start_date <= NOW() 
+            AND end_date >= NOW()
+            AND (max_usage IS NULL OR used_count < max_usage)
+        ");
+        $stmt->execute([$promo_code]);
+        $promo = $stmt->fetch();
+        
+        if ($promo) {
+            // Check minimum purchase requirement
+            if ($subtotal >= $promo['min_purchase']) {
+                // Calculate discount
+                if ($promo['discount_type'] === 'percentage') {
+                    $promo_discount = ($subtotal * $promo['discount_value']) / 100;
+                } else { // fixed
+                    $promo_discount = $promo['discount_value'];
+                }
+                
+                // Ensure discount doesn't exceed subtotal
+                if ($promo_discount > $subtotal) {
+                    $promo_discount = $subtotal;
+                }
+                
+                $promo_code_used = $promo_code;
+                
+                // Increment promo usage count
+                $stmt = $pdo->prepare("UPDATE promo_codes SET used_count = used_count + 1 WHERE code = ?");
+                $stmt->execute([$promo_code]);
+            }
+        }
     }
     
-    // Insert order
-    $stmt = $pdo->prepare("
-        INSERT INTO orders (user_id, total_amount, status, shipping_address, payment_method, order_date) 
-        VALUES (?, ?, 'pending', ?, ?, NOW())
-    ");
+    // Calculate total amount with discount
+    $total_amount = $subtotal + $shipping_cost + $cod_fee - $promo_discount;
     
-    $stmt->execute([
-        $user_id,
-        $total_amount,
-        $shipping_address,
-        strtoupper($_POST['payment_method'])
-    ]);
+    // Prepare shipping address (alamat lengkap sudah dari profile)
+    $shipping_address = $_POST['address'];
+    if (!empty($_POST['notes'])) {
+        $shipping_address .= "\n\nCatatan: " . $_POST['notes'];
+    }
+    
+    // Check if promo columns exist in orders table
+    $stmt = $pdo->query("SHOW COLUMNS FROM orders LIKE 'promo_code'");
+    $has_promo_columns = $stmt->rowCount() > 0;
+    
+    // Insert order - with or without promo columns depending on table structure
+    if ($has_promo_columns) {
+        // Insert with promo columns if they exist
+        $stmt = $pdo->prepare("
+            INSERT INTO orders (user_id, total_amount, status, shipping_address, payment_method, promo_code, promo_discount, order_date) 
+            VALUES (?, ?, 'pending', ?, ?, ?, ?, NOW())
+        ");
+        
+        $stmt->execute([
+            $user_id,
+            $total_amount,
+            $shipping_address,
+            strtoupper($_POST['payment_method']),
+            $promo_code_used,
+            $promo_discount
+        ]);
+    } else {
+        // Insert without promo columns (original table structure)
+        $stmt = $pdo->prepare("
+            INSERT INTO orders (user_id, total_amount, status, shipping_address, payment_method, order_date) 
+            VALUES (?, ?, 'pending', ?, ?, NOW())
+        ");
+        
+        $stmt->execute([
+            $user_id,
+            $total_amount,
+            $shipping_address,
+            strtoupper($_POST['payment_method'])
+        ]);
+    }
     
     $order_id = $pdo->lastInsertId();
 
@@ -132,7 +204,7 @@ try {
     // Update user information if different from current data
     $stmt = $pdo->prepare("
         UPDATE users 
-        SET full_name = ?, phone = ?, email = ?, address = ? 
+        SET full_name = ?, phone = ?, email = ?
         WHERE id = ?
     ");
     
@@ -140,7 +212,6 @@ try {
         $_POST['full_name'],
         $_POST['phone'],
         $_POST['email'],
-        $_POST['address'] . ', ' . $_POST['city'] . ', ' . $_POST['province'] . ' ' . $_POST['postal_code'],
         $user_id
     ]);
     
@@ -149,6 +220,38 @@ try {
     
     // Commit transaction
     $pdo->commit();
+    
+    // Simpan notifikasi ke database untuk admin
+    try {
+        $notification_title = 'Pesanan Baru! 🛍️';
+        $notification_body = "Pesanan #" . str_pad($order_id, 6, '0', STR_PAD_LEFT) . " - Total: Rp " . number_format($total_amount, 0, ',', '.');
+        
+        // Ambil semua admin
+        $admin_stmt = $pdo->prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
+        $admin_stmt->execute();
+        $admins = $admin_stmt->fetchAll();
+        
+        // Kirim notifikasi ke setiap admin
+        foreach ($admins as $admin) {
+            $notif_stmt = $pdo->prepare("
+                INSERT INTO notifications (user_id, title, message, link, is_read, created_at) 
+                VALUES (?, ?, ?, ?, 0, NOW())
+            ");
+            $notif_stmt->execute([
+                $admin['id'],
+                $notification_title,
+                $notification_body,
+                '/belanza/admin/manage_orders.php'
+            ]);
+        }
+        
+        // Log berhasil
+        error_log("Notification saved to database for order #$order_id");
+        
+    } catch (Exception $notification_error) {
+        // Jangan gagalkan order jika notifikasi gagal
+        error_log("Failed to save notification for order #$order_id: " . $notification_error->getMessage());
+    }
     
     // Send success response
     echo json_encode([

@@ -3,7 +3,6 @@ session_start();
 $page_title = 'Keranjang Belanja - Toko Online';
 include '../config/database.php';
 
-// Redirect if not logged in or not customer
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'customer') {
     header('Location: ../auth/login.php');
     exit;
@@ -13,14 +12,393 @@ include '../includes/header.php';
 include '../includes/navbar.php';
 ?>
 
-<div class="container mt-4">
+<style>
+/* Navbar Override - Ensure consistent styling */
+.modern-navbar {
+    background: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05) !important;
+    padding: 4px 0 !important;
+    margin-bottom: 0 !important;
+    min-height: auto !important;
+    z-index: 1030 !important;
+}
+
+.navbar.sticky-top {
+    top: 0 !important;
+    margin-bottom: 0 !important;
+    z-index: 1030 !important;
+}
+
+.navbar > .container,
+.navbar > .container-fluid {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+.navbar-brand {
+    display: flex !important;
+    align-items: center !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.navbar-brand-logo {
+    height: 45px !important;
+    width: auto !important;
+    object-fit: contain !important;
+    transition: all 0.3s ease !important;
+    display: block !important;
+}
+
+.navbar-brand-text {
+    color: #2563eb !important;
+    font-weight: 700 !important;
+    font-size: 1.05rem !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    margin-left: 8px !important;
+    line-height: 1 !important;
+    display: inline-block !important;
+}
+
+.navbar-nav .nav-link {
+    color: #6b7280 !important;
+    font-weight: 500 !important;
+    padding: 10px 20px !important;
+    margin: 0 5px !important;
+    transition: all 0.3s ease !important;
+    text-transform: uppercase !important;
+    font-size: 0.85rem !important;
+    letter-spacing: 0.5px !important;
+}
+
+.navbar-nav .nav-link:hover {
+    color: #2563eb !important;
+}
+
+.navbar-nav .nav-link.active {
+    color: #2563eb !important;
+    font-weight: 600 !important;
+}
+
+body {
+    background: #E9ECEF;
+    min-height: 100vh;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+}
+
+/* Remove any spacing after navbar */
+.container-fluid,
+.container {
+    padding-top: 20px !important;
+}
+
+/* First container after navbar should have minimal top spacing */
+body > .container:first-of-type,
+body > .container-fluid:first-of-type {
+    margin-top: 0 !important;
+    padding-top: 20px !important;
+}
+
+.page-header {
+    background: #FFFFFF;
+    border-bottom: 2px solid rgba(59, 130, 246, 0.3);
+    padding: 30px;
+    margin-bottom: 30px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    border-radius: 12px;
+}
+
+.page-header h1 {
+    color: #2563EB;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.card {
+    background: #FFFFFF;
+    border: 1px solid #DEE2E6;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+}
+
+.card-header {
+    background: #3B82F6 !important;
+    border-bottom: none;
+    padding: 20px;
+}
+
+.card-header h5 {
+    color: #FFFFFF;
+    margin: 0;
+}
+
+.card-body {
+    padding: 20px;
+}
+
+.cart-item {
+    border-bottom: 1px solid #E9ECEF;
+    padding: 20px;
+    transition: background-color 0.3s ease;
+}
+
+.cart-item:hover {
+    background-color: #F8F9FA;
+}
+
+.cart-item:last-child {
+    border-bottom: none;
+}
+
+.product-image {
+    width: 100px;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #DEE2E6;
+}
+
+.cart-item h6 {
+    color: #212529;
+    font-weight: 600;
+}
+
+.cart-item .text-primary {
+    color: #3B82F6;
+    font-weight: 700;
+}
+
+.quantity-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.quantity-btn {
+    width: 35px;
+    height: 35px;
+    border-radius: 6px;
+    border: 1px solid #DEE2E6;
+    background: #FFFFFF;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.quantity-btn:hover {
+    background-color: #3B82F6;
+    color: #FFFFFF;
+    border-color: #3B82F6;
+}
+
+.quantity-input {
+    width: 60px;
+    text-align: center;
+    border: 1px solid #DEE2E6;
+    border-radius: 6px;
+    padding: 5px;
+    background: #F8F9FA;
+}
+
+.quantity-input:focus {
+    background: #FFFFFF;
+    border-color: #3B82F6;
+}
+
+.text-muted {
+    color: #6c757d !important;
+}
+
+.empty-cart {
+    text-align: center;
+    padding: 60px 20px;
+}
+
+.empty-cart i {
+    color: #DEE2E6;
+    font-size: 5rem;
+    margin-bottom: 20px;
+}
+
+.empty-cart h4 {
+    color: #6c757d;
+    margin-bottom: 10px;
+}
+
+.empty-cart p {
+    color: #6c757d;
+    margin-bottom: 20px;
+}
+
+.btn-primary {
+    background: #3B82F6;
+    border: none;
+    font-weight: 600;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.btn-primary:hover {
+    background: #2563EB;
+    transform: translateY(-2px);
+}
+
+.btn-outline-primary {
+    color: #3B82F6;
+    border: 2px solid #3B82F6;
+    background: transparent;
+    font-weight: 600;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.btn-outline-primary:hover {
+    background: #3B82F6;
+    color: #FFFFFF;
+}
+
+.btn-outline-danger {
+    color: #FF6B6B;
+    border: 2px solid #FF6B6B;
+    background: transparent;
+    font-weight: 600;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.btn-outline-danger:hover {
+    background: #FF6B6B;
+    color: #FFFFFF;
+}
+
+.btn-success {
+    background: #28A745;
+    border: none;
+    font-weight: 600;
+    border-radius: 8px;
+}
+
+.btn-success:hover {
+    background: #218838;
+}
+
+.btn-sm {
+    border-radius: 6px;
+}
+
+.summary-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 0;
+    color: #212529;
+}
+
+.summary-row strong {
+    color: #212529;
+}
+
+#subtotal, #shipping, #tax, #total {
+    color: #3B82F6;
+    font-weight: 600;
+}
+
+.form-check-input {
+    width: 20px;
+    height: 20px;
+    border: 2px solid #DEE2E6;
+    cursor: pointer;
+}
+
+.form-check-input:checked {
+    background-color: #3B82F6;
+    border-color: #3B82F6;
+}
+
+.form-label {
+    color: #212529;
+    font-weight: 600;
+}
+
+.form-control, .form-select {
+    background-color: #F8F9FA;
+    border: 1px solid #DEE2E6;
+    color: #212529;
+    border-radius: 6px;
+}
+
+.form-control:focus, .form-select:focus {
+    background-color: #FFFFFF;
+    border-color: #3B82F6;
+    box-shadow: 0 0 0 0.2rem rgba(59, 130, 246, 0.25);
+}
+
+.input-group-text {
+    background-color: #F8F9FA;
+    border: 1px solid #DEE2E6;
+    color: #3B82F6;
+}
+
+/* Ringkasan pesanan sticky */
+.card.sticky-top {
+    position: sticky !important;
+    z-index: 1010;
+    top: 0px;
+}
+
+.payment-icons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+}
+
+.payment-icons i {
+    color: #DEE2E6;
+    font-size: 2rem;
+}
+
+.security-info {
+    text-align: center;
+    padding: 20px;
+}
+
+.security-info i {
+    color: #28A745;
+    font-size: 2rem;
+    margin-bottom: 10px;
+}
+
+.security-info h6 {
+    color: #212529;
+    font-weight: 600;
+}
+
+.security-info small {
+    color: #6c757d;
+}
+
+@media (max-width: 768px) {
+    .card.sticky-top {
+        position: static;
+        top: auto;
+    }
+}
+</style>
+
+<div class="container">
     <!-- Page Header -->
     <div class="row mb-4">
         <div class="col-12">
-            <h1 class="h3">
-                <i class="fas fa-shopping-cart me-2"></i>Keranjang Belanja
-            </h1>
-            <p class="text-muted">Kelola produk yang akan Anda beli</p>
+            <div class="page-header">
+                <h1 class="h3 mb-1">
+                    <i class="fas fa-shopping-cart me-2" style="color: #3B82F6;"></i>Keranjang Belanja
+                </h1>
+                <p class="text-muted mb-0">Kelola produk yang akan Anda beli</p>
+            </div>
         </div>
     </div>
 
@@ -29,15 +407,14 @@ include '../includes/navbar.php';
         <div class="col-lg-8">
             <!-- Cart Items -->
             <div class="card">
-                <div class="card-header bg-primary text-white">
-                    <h5 class="mb-0"><i class="fas fa-list me-2"></i>Item dalam Keranjang</h5>
+                <div class="card-header">
+                    <h5><i class="fas fa-list me-2"></i>Item dalam Keranjang</h5>
                 </div>
                 <div class="card-body p-0">
                     <div id="cart-items">
-                        <!-- Cart items will be loaded here via JavaScript -->
-                        <div class="text-center py-5" id="empty-cart">
-                            <i class="fas fa-shopping-cart fa-5x text-muted mb-3"></i>
-                            <h4 class="text-muted">Keranjang Anda Kosong</h4>
+                        <div class="empty-cart" id="empty-cart">
+                            <i class="fas fa-shopping-cart"></i>
+                            <h4>Keranjang Anda Kosong</h4>
                             <p class="text-muted">Mulai berbelanja untuk menambahkan produk ke keranjang</p>
                             <a href="products.php" class="btn btn-primary">
                                 <i class="fas fa-shopping-bag me-2"></i>Mulai Belanja
@@ -58,66 +435,57 @@ include '../includes/navbar.php';
             </div>
         </div>
 
+        <!-- Order Summary -->
         <div class="col-lg-4">
-            <!-- Order Summary -->
-            <div class="card sticky-top" style="top: 20px;">
-                <div class="card-header bg-success text-white">
-                    <h5 class="mb-0"><i class="fas fa-calculator me-2"></i>Ringkasan Pesanan</h5>
+            <div class="card sticky-top">
+                <div class="card-header" style="background: #28A745 !important;">
+                    <h5><i class="fas fa-calculator me-2"></i>Ringkasan Pesanan</h5>
                 </div>
                 <div class="card-body">
-                    <div class="d-flex justify-content-between mb-2">
+                    <div class="summary-row">
                         <span>Subtotal:</span>
                         <span id="subtotal">Rp 0</span>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
+                    <div class="summary-row">
                         <span>Ongkos Kirim:</span>
                         <span id="shipping">Rp 15.000</span>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
+                    <div class="summary-row">
                         <span>Pajak (10%):</span>
                         <span id="tax">Rp 0</span>
                     </div>
                     <hr>
-                    <div class="d-flex justify-content-between mb-3">
+                    <div class="summary-row" style="font-size: 1.1rem;">
                         <strong>Total:</strong>
                         <strong id="total" class="text-success">Rp 0</strong>
                     </div>
 
                     <!-- Shipping Options -->
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Pilih Pengiriman:</label>
-                        <div class="form-check">
+                    <div class="mb-4 mt-4">
+                        <label class="form-label">Pilih Pengiriman:</label>
+                        <div class="form-check mb-2">
                             <input class="form-check-input" type="radio" name="shipping" id="regular" value="15000" checked onchange="updateShipping()">
                             <label class="form-check-label" for="regular">
-                                <div class="d-flex justify-content-between w-100">
-                                    <span>Reguler (3-5 hari)</span>
-                                    <span>Rp 15.000</span>
-                                </div>
+                                Reguler (3-5 hari) - Rp 15.000
                             </label>
                         </div>
-                        <div class="form-check">
+                        <div class="form-check mb-2">
                             <input class="form-check-input" type="radio" name="shipping" id="express" value="25000" onchange="updateShipping()">
                             <label class="form-check-label" for="express">
-                                <div class="d-flex justify-content-between w-100">
-                                    <span>Express (1-2 hari)</span>
-                                    <span>Rp 25.000</span>
-                                </div>
+                                Express (1-2 hari) - Rp 25.000
                             </label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="radio" name="shipping" id="same-day" value="50000" onchange="updateShipping()">
                             <label class="form-check-label" for="same-day">
-                                <div class="d-flex justify-content-between w-100">
-                                    <span>Same Day</span>
-                                    <span>Rp 50.000</span>
-                                </div>
+                                Same Day - Rp 50.000
                             </label>
                         </div>
                     </div>
 
                     <!-- Promo Code -->
                     <div class="mb-3">
-                        <label for="promo-code" class="form-label fw-bold">Kode Promo:</label>
+                        <label for="promo-code" class="form-label">Kode Promo:</label>
                         <div class="input-group">
                             <input type="text" class="form-control" id="promo-code" placeholder="Masukkan kode promo">
                             <button class="btn btn-outline-primary" type="button" onclick="applyPromo()">
@@ -131,14 +499,14 @@ include '../includes/navbar.php';
                         <i class="fas fa-credit-card me-2"></i>Checkout
                     </button>
 
-                    <!-- Payment Methods Info -->
-                    <div class="mt-3 text-center">
-                        <small class="text-muted">Metode Pembayaran:</small>
-                        <div class="mt-2">
-                            <i class="fab fa-cc-visa fa-2x text-muted me-2"></i>
-                            <i class="fab fa-cc-mastercard fa-2x text-muted me-2"></i>
-                            <i class="fas fa-university fa-2x text-muted me-2"></i>
-                            <i class="fas fa-mobile-alt fa-2x text-muted"></i>
+                    <!-- Payment Methods -->
+                    <div class="mt-4">
+                        <small class="text-muted d-block text-center mb-2">Metode Pembayaran:</small>
+                        <div class="payment-icons">
+                            <i class="fab fa-cc-visa"></i>
+                            <i class="fab fa-cc-mastercard"></i>
+                            <i class="fas fa-university"></i>
+                            <i class="fas fa-mobile-alt"></i>
                         </div>
                     </div>
                 </div>
@@ -146,82 +514,21 @@ include '../includes/navbar.php';
 
             <!-- Security Info -->
             <div class="card mt-3">
-                <div class="card-body text-center">
-                    <i class="fas fa-shield-alt fa-2x text-success mb-2"></i>
-                    <h6 class="fw-bold">Belanja Aman</h6>
-                    <small class="text-muted">Transaksi Anda dilindungi dengan enkripsi SSL 256-bit</small>
+                <div class="card-body security-info">
+                    <i class="fas fa-shield-alt"></i>
+                    <h6>Belanja Aman</h6>
+                    <small>Transaksi Anda dilindungi dengan enkripsi SSL 256-bit</small>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<style>
-.cart-item {
-    border-bottom: 1px solid #eee;
-    padding: 20px;
-    transition: background-color 0.3s ease;
-}
-
-.cart-item:hover {
-    background-color: #f8f9fa;
-}
-
-.cart-item:last-child {
-    border-bottom: none;
-}
-
-.quantity-controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.quantity-btn {
-    width: 35px;
-    height: 35px;
-    border-radius: 50%;
-    border: 1px solid #ddd;
-    background: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.quantity-btn:hover {
-    background-color: #007bff;
-    color: white;
-    border-color: #007bff;
-}
-
-.quantity-input {
-    width: 60px;
-    text-align: center;
-    border: 1px solid #ddd;
-    border-radius: 5px;
-    padding: 5px;
-}
-
-.product-image {
-    width: 80px;
-    height: 80px;
-    object-fit: cover;
-    border-radius: 8px;
-}
-
-.sticky-top {
-    z-index: 1020;
-}
-</style>
-
 <script>
 let cart = [];
 let shippingCost = 15000;
 let promoDiscount = 0;
 
-// Initialize cart on page load
 document.addEventListener('DOMContentLoaded', function() {
     loadCartItemsFromServer();
     updateOrderSummary();
@@ -232,7 +539,6 @@ function loadCartItemsFromServer() {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            // Convert server data to client format
             cart = (data.cart_items || []).map(item => ({
                 id: item.id,
                 name: item.name,
@@ -243,7 +549,6 @@ function loadCartItemsFromServer() {
             }));
             loadCartItems();
         } else {
-            console.error('Error loading cart:', data.message);
             cart = [];
             loadCartItems();
         }
@@ -275,27 +580,29 @@ function loadCartItems() {
     cart.forEach((item, index) => {
         const resolvedImage = (function() {
             if (!item.image) return null;
-            // If server already returns full relative path like 'uploads/...'
             if (typeof item.image === 'string' && item.image.indexOf('uploads/') === 0) {
                 return '../' + item.image;
             }
-            // If server returns only filename
             return '../uploads/products/' + item.image;
         })();
 
         cartHTML += `
             <div class="cart-item">
                 <div class="row align-items-center">
+                    <div class="col-md-1 text-center">
+                        <input type="checkbox" class="form-check-input item-checkbox" data-index="${index}" 
+                               onchange="updateOrderSummary()">
+                    </div>
                     <div class="col-md-2">
-                        <img src="${resolvedImage || ('https://via.placeholder.com/100x100/f8f9fa/6c757d?text=' + encodeURIComponent(item.name))}" 
+                        <img src="${resolvedImage || 'https://via.placeholder.com/100x100/f8f9fa/6c757d?text=' + encodeURIComponent(item.name)}" 
                              alt="${item.name}" class="product-image" onerror="this.onerror=null;this.src='https://via.placeholder.com/100x100/f8f9fa/6c757d?text=' + encodeURIComponent('${item.name}');">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <h6 class="mb-1">${item.name}</h6>
                         <small class="text-muted">SKU: PRD${item.id.toString().padStart(3, '0')}</small>
                     </div>
                     <div class="col-md-2">
-                        <strong class="text-primary">Rp ${number_format(item.price)}</strong>
+                        <span class="text-primary">Rp ${number_format(item.price)}</span>
                     </div>
                     <div class="col-md-3">
                         <div class="quantity-controls">
@@ -310,8 +617,7 @@ function loadCartItems() {
                         </div>
                     </div>
                     <div class="col-md-1">
-                        <button class="btn btn-sm btn-outline-danger" onclick="removeFromCart(${index})" 
-                                title="Hapus item">
+                        <button class="btn btn-sm btn-outline-danger" onclick="removeFromCart(${index})" title="Hapus item">
                             <i class="fas fa-trash"></i>
                         </button>
                     </div>
@@ -332,28 +638,29 @@ function updateQuantity(index, newQuantity) {
     
     const productId = cart[index].id;
     
-    // Update quantity on server
     fetch('sync_cart.php', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-        },
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: `action=update&product_id=${productId}&quantity=${newQuantity}`
     })
-    .then(response => response.json())
+    .then(response => {
+        if (!response.ok) {
+            throw new Error('Network response was not ok');
+        }
+        return response.json();
+    })
     .then(data => {
         if (data.success) {
-            // Reload cart from server to get updated data
-            loadCartItemsFromServer();
-            updateOrderSummary();
-            updateCartCount();
+            // Reload halaman untuk update tampilan
+            location.reload();
         } else {
-            showNotification('Gagal mengupdate jumlah item', 'error');
+            showNotification(data.message || 'Gagal mengupdate jumlah item', 'error');
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        showNotification('Terjadi kesalahan saat mengupdate jumlah item', 'error');
+        // Tetap reload untuk sync dengan server
+        location.reload();
     });
 }
 
@@ -361,70 +668,93 @@ function removeFromCart(index) {
     if (confirm('Apakah Anda yakin ingin menghapus item ini dari keranjang?')) {
         const productId = cart[index].id;
         
-        // Remove from server
         fetch('sync_cart.php', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            },
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: `action=remove&product_id=${productId}`
         })
-        .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            // Reload cart from server to get updated data
-            loadCartItemsFromServer();
-            updateOrderSummary();
-            updateCartCount();
-            showNotification('Item berhasil dihapus dari keranjang', 'success');
-        } else {
-            showNotification('Gagal menghapus item dari keranjang', 'error');
-        }
-    })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Network response was not ok');
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                // Reload halaman untuk update tampilan
+                location.reload();
+            } else {
+                showNotification(data.message || 'Gagal menghapus item dari keranjang', 'error');
+            }
+        })
         .catch(error => {
             console.error('Error:', error);
-            showNotification('Terjadi kesalahan saat menghapus item', 'error');
+            // Tetap reload untuk sync dengan server
+            location.reload();
         });
     }
 }
 
 function clearCart() {
     if (confirm('Apakah Anda yakin ingin mengosongkan keranjang?')) {
-        // Clear cart on server
         fetch('sync_cart.php', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            },
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: 'action=clear'
         })
-        .then(response => response.json())
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Network response was not ok');
+            }
+            return response.json();
+        })
         .then(data => {
             if (data.success) {
-                // Reload cart from server to get updated data
-                loadCartItemsFromServer();
-                updateOrderSummary();
-                updateCartCount();
-                showNotification('Keranjang berhasil dikosongkan', 'success');
+                // Reload halaman untuk tampilkan keranjang kosong
+                location.reload();
             } else {
-                showNotification('Gagal mengosongkan keranjang', 'error');
+                showNotification(data.message || 'Gagal mengosongkan keranjang', 'error');
             }
         })
         .catch(error => {
             console.error('Error:', error);
-            showNotification('Terjadi kesalahan saat mengosongkan keranjang', 'error');
+            // Cek apakah keranjang sudah kosong di server dengan reload
+            location.reload();
         });
     }
 }
 
 function updateOrderSummary() {
-    const subtotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+    // Hitung hanya item yang di-check
+    const checkboxes = document.querySelectorAll('.item-checkbox');
+    let subtotal = 0;
+    let checkedCount = 0;
+    
+    checkboxes.forEach(checkbox => {
+        if (checkbox.checked) {
+            const index = parseInt(checkbox.getAttribute('data-index'));
+            const item = cart[index];
+            if (item) {
+                subtotal += item.price * item.quantity;
+                checkedCount++;
+            }
+        }
+    });
+    
     const tax = subtotal * 0.1;
     const total = subtotal + shippingCost + tax - promoDiscount;
     
     document.getElementById('subtotal').textContent = 'Rp ' + number_format(subtotal);
     document.getElementById('tax').textContent = 'Rp ' + number_format(tax);
     document.getElementById('total').textContent = 'Rp ' + number_format(total);
+    
+    // Enable/disable checkout button
+    const checkoutBtn = document.getElementById('checkout-btn');
+    if (checkedCount > 0) {
+        checkoutBtn.disabled = false;
+    } else {
+        checkoutBtn.disabled = true;
+    }
 }
 
 function updateShipping() {
@@ -436,21 +766,56 @@ function updateShipping() {
 
 function applyPromo() {
     const promoCode = document.getElementById('promo-code').value.trim().toUpperCase();
-    const validPromos = {
-        'DISKON10': 0.1,
-        'WELCOME': 0.15,
-        'NEWUSER': 0.2
-    };
     
-    if (validPromos[promoCode]) {
-        const subtotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
-        promoDiscount = subtotal * validPromos[promoCode];
-        updateOrderSummary();
-        showNotification(`Kode promo ${promoCode} berhasil digunakan! Diskon ${(validPromos[promoCode] * 100)}%`, 'success');
-        document.getElementById('promo-code').disabled = true;
-    } else {
-        showNotification('Kode promo tidak valid', 'error');
+    if (!promoCode) {
+        showNotification('Masukkan kode promo terlebih dahulu', 'error');
+        return;
     }
+    
+    // Hitung subtotal dari item yang di-check
+    const checkboxes = document.querySelectorAll('.item-checkbox');
+    let subtotal = 0;
+    
+    checkboxes.forEach(checkbox => {
+        if (checkbox.checked) {
+            const index = parseInt(checkbox.getAttribute('data-index'));
+            const item = cart[index];
+            if (item) {
+                subtotal += item.price * item.quantity;
+            }
+        }
+    });
+    
+    if (subtotal === 0) {
+        showNotification('Pilih produk terlebih dahulu', 'error');
+        return;
+    }
+    
+    // Validasi promo code via AJAX
+    const formData = new FormData();
+    formData.append('code', promoCode);
+    formData.append('subtotal', subtotal);
+    
+    fetch('validate_promo.php', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            promoDiscount = data.discount;
+            updateOrderSummary();
+            showNotification(data.message, 'success');
+            document.getElementById('promo-code').disabled = true;
+            document.querySelector('.btn-outline-primary').disabled = true;
+        } else {
+            showNotification(data.message, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showNotification('Terjadi kesalahan saat validasi kode promo', 'error');
+    });
 }
 
 function proceedToCheckout() {
@@ -459,9 +824,27 @@ function proceedToCheckout() {
         return;
     }
     
-    // Store checkout data in sessionStorage
+    // Ambil hanya item yang di-check
+    const checkboxes = document.querySelectorAll('.item-checkbox');
+    const checkedItems = [];
+    
+    checkboxes.forEach(checkbox => {
+        if (checkbox.checked) {
+            const index = parseInt(checkbox.getAttribute('data-index'));
+            const item = cart[index];
+            if (item) {
+                checkedItems.push(item);
+            }
+        }
+    });
+    
+    if (checkedItems.length === 0) {
+        showNotification('Pilih minimal 1 produk untuk checkout', 'error');
+        return;
+    }
+    
     const checkoutData = {
-        items: cart,
+        items: checkedItems,
         shipping: shippingCost,
         promoDiscount: promoDiscount,
         shippingMethod: document.querySelector('input[name="shipping"]:checked').nextElementSibling.textContent.split('(')[0].trim()
@@ -494,7 +877,6 @@ function showNotification(message, type = 'success') {
     setTimeout(() => notification.remove(), 3000);
 }
 
-// Update cart count in navbar
 function updateCartCount() {
     const count = cart.reduce((total, item) => total + item.quantity, 0);
     const cartCountElement = document.getElementById('cart-count');

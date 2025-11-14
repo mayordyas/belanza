@@ -49,6 +49,184 @@
     font-size: 0.75rem;
 }
 
+/* Switch Account Submenu Styles */
+.dropdown-submenu {
+    position: relative;
+}
+
+.dropdown-submenu .submenu {
+    position: absolute;
+    top: 0;
+    left: 100%;
+    min-width: 280px;
+    background: white;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    padding: 0.5rem 0;
+}
+
+.dropdown-submenu .submenu .dropdown-item {
+    padding: 0.5rem 1rem;
+    border: none;
+    background: none;
+    width: 100%;
+    text-align: left;
+    transition: background-color 0.15s ease-in-out;
+}
+
+.dropdown-submenu .submenu .dropdown-item:hover {
+    background-color: #f8f9fa;
+}
+
+.dropdown-submenu .submenu .dropdown-item .btn-outline-danger {
+    opacity: 0;
+    transition: opacity 0.2s ease-in-out;
+}
+
+.dropdown-submenu .submenu .dropdown-item:hover .btn-outline-danger {
+    opacity: 1;
+}
+
+/* Account switching animation */
+.account-switch-animation {
+    animation: switchPulse 0.3s ease-in-out;
+}
+
+@keyframes switchPulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+}
+
+/* Toast improvements */
+.toast {
+    min-width: 300px;
+}
+
+.toast .toast-body {
+    font-weight: 500;
+}
+
+/* Switch Account Confirmation Modal */
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes slideUp {
+    from { 
+        transform: translateY(50px);
+        opacity: 0;
+    }
+    to { 
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.switch-confirm-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn 0.3s ease;
+}
+
+.switch-confirm-modal {
+    background: white;
+    border-radius: 20px;
+    padding: 40px;
+    max-width: 450px;
+    width: 90%;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    animation: slideUp 0.4s ease;
+}
+
+.switch-confirm-icon {
+    width: 80px;
+    height: 80px;
+    background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 20px;
+    animation: pulse 2s infinite;
+}
+
+.switch-confirm-icon i {
+    font-size: 2.5rem;
+    color: white;
+}
+
+.switch-confirm-title {
+    color: #212529;
+    font-weight: 700;
+    font-size: 1.75rem;
+    margin-bottom: 15px;
+}
+
+.switch-confirm-message {
+    color: #6c757d;
+    font-size: 1rem;
+    line-height: 1.6;
+    margin-bottom: 25px;
+}
+
+.switch-confirm-message strong {
+    color: #3B82F6;
+    font-weight: 600;
+}
+
+.switch-confirm-buttons {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+}
+
+.switch-confirm-btn {
+    border: none;
+    padding: 12px 30px;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    min-width: 120px;
+}
+
+.switch-confirm-btn.cancel {
+    background: #f8f9fa;
+    color: #6c757d;
+    border: 2px solid #dee2e6;
+}
+
+.switch-confirm-btn.cancel:hover {
+    background: #e9ecef;
+    color: #495057;
+    transform: translateY(-2px);
+}
+
+.switch-confirm-btn.confirm {
+    background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
+}
+
+.switch-confirm-btn.confirm:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4);
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .hero-section {
@@ -57,5 +235,14 @@
     
     .hero-section h1 {
         font-size: 2rem;
+    }
+    
+    .dropdown-submenu .submenu {
+        position: fixed;
+        top: 50% !important;
+        left: 50% !important;
+        transform: translate(-50%, -50%);
+        min-width: 90vw;
+        max-width: 350px;
     }
 }

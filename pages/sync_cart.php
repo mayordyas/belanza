@@ -34,6 +34,14 @@ try {
     
     // Handle form data for individual cart operations
     $action = $_POST['action'] ?? '';
+    
+    // Handle clear cart action separately (doesn't need product_id)
+    if ($action === 'clear') {
+        clearCart();
+        echo json_encode(['success' => true, 'message' => 'Cart cleared successfully']);
+        exit;
+    }
+    
     $product_id = isset($_POST['product_id']) ? (int)$_POST['product_id'] : 0;
     $quantity = isset($_POST['quantity']) ? (int)$_POST['quantity'] : 0;
     
@@ -70,11 +78,6 @@ try {
         case 'remove':
             removeFromCart($product_id);
             echo json_encode(['success' => true, 'message' => 'Item removed from cart']);
-            break;
-            
-        case 'clear':
-            clearCart();
-            echo json_encode(['success' => true, 'message' => 'Cart cleared successfully']);
             break;
             
         default:

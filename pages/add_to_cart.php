@@ -26,6 +26,7 @@ if (!$product_id || $quantity <= 0) {
     exit;
 }
 
+
 try {
     // Check if product exists and is active
     $stmt = $pdo->prepare("SELECT id, name, price, stock FROM products WHERE id = ? AND status = 'active'");
@@ -37,8 +38,16 @@ try {
         exit;
     }
     
-    // Check current cart quantity
-    $current_cart_qty = isset($_SESSION['cart'][$product_id]) ? $_SESSION['cart'][$product_id] : 0;
+    // Check current cart quantity for this product
+    $current_cart_qty = 0;
+    if (isset($_SESSION['cart'][$product_id])) {
+        if (is_array($_SESSION['cart'][$product_id])) {
+            $current_cart_qty = $_SESSION['cart'][$product_id]['quantity'];
+        } else {
+            $current_cart_qty = $_SESSION['cart'][$product_id];
+        }
+    }
+    
     $new_total_qty = $current_cart_qty + $quantity;
     
     // Check if enough stock available

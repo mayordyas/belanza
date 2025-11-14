@@ -1,10 +1,22 @@
 <?php
 session_start();
+
+// Disable HTML error output and capture errors
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+
+// Start output buffering to catch any unexpected output
+ob_start();
+
+// Set JSON header first
+header('Content-Type: application/json');
+
 include '../config/database.php';
 
 // Check if user is logged in and is an admin
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
-    header('Content-Type: application/json');
+    ob_clean();
     echo json_encode(['success' => false, 'message' => 'Akses ditolak']);
     exit;
 }
@@ -13,7 +25,7 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
 $order_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 
 if (!$order_id) {
-    header('Content-Type: application/json');
+    ob_clean();
     echo json_encode(['success' => false, 'message' => 'ID pesanan tidak valid']);
     exit;
 }
@@ -30,7 +42,7 @@ try {
     $order = $stmt->fetch();
     
     if (!$order) {
-        header('Content-Type: application/json');
+        ob_clean();
         echo json_encode(['success' => false, 'message' => 'Pesanan tidak ditemukan']);
         exit;
     }
@@ -80,11 +92,17 @@ try {
         ];
     }
     
-    header('Content-Type: application/json');
+    ob_clean();
     echo json_encode($response);
     
 } catch(PDOException $e) {
-    header('Content-Type: application/json');
-    echo json_encode(['success' => false, 'message' => 'Terjadi kesalahan saat memuat detail pesanan']);
+    ob_clean();
+    echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
+} catch(Exception $e) {
+    ob_clean();
+    echo json_encode(['success' => false, 'message' => 'Error: ' . $e->getMessage()]);
+} catch(Throwable $e) {
+    ob_clean();
+    echo json_encode(['success' => false, 'message' => 'Fatal error: ' . $e->getMessage()]);
 }
 ?>

@@ -67,168 +67,26 @@ function getProductImage($image) {
         <div class="hero-overlay"></div>
         <div class="container">
             <div class="row align-items-center min-vh-75">
+                <div class="col-lg-6 mb-4 mb-lg-0">
+                    <div class="hero-illustration">
+                    
+                        <div class="social-icons-hero">
+                            <a href="#" class="social-icon-hero"><i class="fab fa-facebook-f"></i></a>
+                            <a href="#" class="social-icon-hero"><i class="fab fa-twitter"></i></a>
+                            <a href="#" class="social-icon-hero"><i class="fab fa-instagram"></i></a>
+                        </div>
+                    </div>
+                </div>
                 <div class="col-lg-6">
-                    <div class="hero-content">
-                        <h1 class="hero-title">
-                            <?php echo $welcome_message ? $welcome_message : 'Selamat Datang di Toko Online'; ?>
-                        </h1>
-                        <p class="hero-subtitle">Temukan produk berkualitas dengan harga terjangkau. Berbelanja mudah, aman, dan terpercaya untuk kebutuhan sehari-hari Anda.</p>
+                    <div class="hero-text-content">
+                        <h1 class="hero-headline">BELANJA TANPA RIBET, LANGSUNG DARI RUMAH</h1>
+                        <p class="hero-subheadline">PESAN SEKARANG, BARANG LANGSUNG DIKIRIM KE RUMAHMU</p>
                         <div class="hero-actions">
-                            <a href="pages/products.php" class="btn btn-primary btn-modern">
-                                <i class="fas fa-shopping-bag me-2"></i>Mulai Belanja
+                            <a href="pages/products.php" class="btn btn-danger btn-lg btn-see-more">
+                                SEE MORE
                             </a>
-                            <?php if (!isset($_SESSION['user_id'])): ?>
-                            <a href="auth/register.php" class="btn btn-outline-dark btn-modern">
-                                <i class="fas fa-user-plus me-2"></i>Daftar Gratis
-                            </a>
-                            <?php endif; ?>
                         </div>
                     </div>
-                </div>
-                <div class="col-lg-6">
-                    <div class="hero-image">
-                        <img src="logo1.png" alt="Hero Image" class="img-fluid">
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Featured Products -->
-<section class="products-section">
-    <div class="container">
-        <div class="section-header text-center">
-            <h2 class="section-title">Produk Unggulan</h2>
-            <p class="section-subtitle">Koleksi terbaik kami yang dipilih khusus untuk Anda</p>
-        </div>
-        
-        <div class="row">
-            <?php if (empty($featured_products)): ?>
-                <div class="col-12 text-center">
-                    <div class="empty-state">
-                        <i class="fas fa-box-open empty-icon"></i>
-                        <h4 class="empty-title">Belum Ada Produk</h4>
-                        <p class="empty-text">Produk akan segera hadir. Silakan import database terlebih dahulu.</p>
-                    </div>
-                </div>
-            <?php else: ?>
-                <?php foreach ($featured_products as $product): ?>
-                <div class="col-lg-3 col-md-6 mb-4">
-                    <div class="product-card">
-                        <div class="product-image-container">
-                            <img src="<?php echo getProductImage($product['image']); ?>" 
-                                 class="product-image" 
-                                 alt="<?php echo htmlspecialchars($product['name']); ?>"
-                                 data-original-name="<?php echo htmlspecialchars($product['image']); ?>"
-                                 onerror="handleImageError(this, '<?php echo urlencode($product['name']); ?>')">
-                            
-                            <!-- Stock Badge -->
-                            <?php if ($product['stock'] == 0): ?>
-                            <div class="product-badge badge-danger">
-                                Stok Habis
-                            </div>
-                            <?php elseif ($product['stock'] < 10): ?>
-                            <div class="product-badge badge-warning">
-                                Stok <?php echo $product['stock']; ?>
-                            </div>
-                            <?php endif; ?>
-                            
-                            <!-- Quick Action Overlay -->
-                            <div class="product-overlay">
-                                <a href="pages/product_detail.php?id=<?php echo $product['id']; ?>" 
-                                   class="btn btn-sm btn-light btn-round">
-                                    <i class="fas fa-eye"></i>
-                                </a>
-                                <?php if ($product['stock'] > 0): ?>
-                                <button class="btn btn-sm btn-primary btn-round" onclick="addToCart(<?php echo $product['id']; ?>)">
-                                    <i class="fas fa-cart-plus"></i>
-                                </button>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                        
-                        <div class="product-content">
-                            <div class="product-category">
-                                <?php echo htmlspecialchars($product['category_name']); ?>
-                            </div>
-                            <h5 class="product-title">
-                                <?php echo htmlspecialchars($product['name']); ?>
-                            </h5>
-                            <p class="product-description">
-                                <?php 
-                                $description = htmlspecialchars($product['description']);
-                                echo strlen($description) > 80 ? substr($description, 0, 80) . '...' : $description; 
-                                ?>
-                            </p>
-                            <div class="product-footer">
-                                <div class="product-price">
-                                    Rp <?php echo number_format($product['price'], 0, ',', '.'); ?>
-                                </div>
-                                <div class="product-stock">
-                                    <i class="fas fa-box me-1"></i><?php echo $product['stock']; ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-        
-        <?php if (!empty($featured_products)): ?>
-        <div class="text-center mt-5">
-            <a href="pages/products.php" class="btn btn-outline-primary btn-modern btn-lg">
-                <i class="fas fa-th me-2"></i>Lihat Semua Produk
-            </a>
-        </div>
-        <?php endif; ?>
-    </div>
-</section>
-
-<!-- Features Section -->
-<section class="features-section">
-    <div class="container">
-        <div class="section-header text-center">
-            <h2 class="section-title">Mengapa Pilih Kami?</h2>
-            <p class="section-subtitle">Komitmen kami untuk memberikan layanan terbaik</p>
-        </div>
-        
-        <div class="row">
-            <div class="col-lg-3 col-md-6 mb-4">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i class="fas fa-shipping-fast"></i>
-                    </div>
-                    <h5 class="feature-title">Pengiriman Cepat</h5>
-                    <p class="feature-text">Pengiriman ke seluruh Indonesia dengan waktu yang cepat dan aman</p>
-                </div>
-            </div>
-            <div class="col-lg-3 col-md-6 mb-4">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i class="fas fa-shield-alt"></i>
-                    </div>
-                    <h5 class="feature-title">Aman Terpercaya</h5>
-                    <p class="feature-text">Transaksi aman dengan sistem keamanan terdepan</p>
-                </div>
-            </div>
-            <div class="col-lg-3 col-md-6 mb-4">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i class="fas fa-headset"></i>
-                    </div>
-                    <h5 class="feature-title">Support 24/7</h5>
-                    <p class="feature-text">Customer service siap membantu Anda 24 jam sehari</p>
-                </div>
-            </div>
-            <div class="col-lg-3 col-md-6 mb-4">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i class="fas fa-medal"></i>
-                    </div>
-                    <h5 class="feature-title">Kualitas Terjamin</h5>
-                    <p class="feature-text">Produk berkualitas tinggi dengan garansi resmi</p>
                 </div>
             </div>
         </div>
@@ -254,7 +112,7 @@ function getProductImage($image) {
 /* Hero Section */
 .hero-section {
     position: relative;
-    background: linear-gradient(135deg, var(--light-gray) 0%, var(--white) 100%);
+    background: url('background.png') center 285%/cover no-repeat;
     padding: 0;
 }
 
@@ -270,6 +128,7 @@ function getProductImage($image) {
     right: 0;
     bottom: 0;
     background: radial-gradient(circle at 30% 20%, rgba(116, 185, 255, 0.1) 0%, transparent 50%);
+    pointer-events: none;
 }
 
 .min-vh-75 {
@@ -302,6 +161,99 @@ function getProductImage($image) {
     display: flex;
     gap: 1rem;
     flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: 3rem;
+}
+
+.hero-illustration {
+    position: relative;
+    text-align: center;
+    z-index: 5;
+}
+
+.hero-illustration img {
+    max-width: 100%;
+    height: auto;
+    filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.1));
+}
+
+.social-icons-hero {
+    display: flex;
+    gap: 15px;
+    margin-top: 30px;
+    justify-content: flex-start;
+}
+
+.social-icon-hero {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    transition: var(--transition);
+    text-decoration: none;
+}
+
+.social-icon-hero:hover {
+    background: #74b9ff;
+    color: white;
+    transform: translateY(-3px);
+}
+
+.hero-text-content {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    position: relative;
+    z-index: 10;
+}
+
+.hero-headline {
+    font-size: 3.5rem;
+    font-weight: 800;
+    color: #4a90e2;
+    line-height: 1.2;
+    margin-bottom: 1.5rem;
+    margin-top: -80px;
+    letter-spacing: 1px;
+    text-align: right;
+}
+
+.hero-subheadline {
+    font-size: 1.3rem;
+    color: #4a90e2;
+    font-weight: 600;
+    margin-bottom: 3rem;
+    letter-spacing: 0.5px;
+    text-align: center;
+    margin-left: 80px;
+}
+
+.btn-see-more {
+    background: #dc3545;
+    border: none;
+    border-radius: 30px;
+    padding: 15px 50px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4);
+    transition: var(--transition);
+    color: white;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.btn-see-more:hover {
+    background: #c82333;
+    transform: translateY(-3px);
+    box-shadow: 0 6px 25px rgba(220, 53, 69, 0.5);
+    color: white;
 }
 
 .hero-image {
@@ -614,6 +566,44 @@ function getProductImage($image) {
         font-size: 2.5rem;
     }
     
+    .hero-headline {
+        font-size: 2.2rem;
+        text-align: center;
+        margin-top: 0;
+        margin-bottom: 1.5rem;
+        padding: 0 20px;
+    }
+    
+    .hero-subheadline {
+        font-size: 1.1rem;
+        text-align: center;
+        margin-left: 0;
+        margin-bottom: 2.5rem;
+        padding: 0 20px;
+    }
+    
+    .btn-see-more {
+        padding: 13px 45px;
+        font-size: 0.95rem;
+    }
+    
+    .hero-actions {
+        justify-content: center;
+    }
+    
+    .hero-illustration {
+        text-align: center;
+        margin-bottom: 30px;
+    }
+    
+    .hero-text-content {
+        height: auto;
+    }
+    
+    .social-icons-hero {
+        justify-content: center;
+    }
+    
     .section-title {
         font-size: 2rem;
     }
@@ -633,12 +623,47 @@ function getProductImage($image) {
         font-size: 2rem;
     }
     
+    .hero-headline {
+        font-size: 1.75rem;
+        text-align: center;
+        margin-top: 0;
+        margin-bottom: 1rem;
+        line-height: 1.3;
+        letter-spacing: 0.5px;
+    }
+    
+    .hero-subheadline {
+        font-size: 1rem;
+        text-align: center;
+        margin-left: 0;
+        margin-bottom: 2rem;
+        padding: 0 15px;
+    }
+    
+    .btn-see-more {
+        padding: 12px 40px;
+        font-size: 0.9rem;
+        letter-spacing: 1.5px;
+    }
+    
     .hero-subtitle {
         font-size: 1.1rem;
     }
     
     .hero-actions {
         justify-content: center;
+    }
+    
+    .social-icons-hero {
+        justify-content: center;
+    }
+    
+    .hero-illustration {
+        margin-bottom: 30px;
+    }
+    
+    .hero-text-content {
+        height: auto;
     }
     
     .btn-modern {
@@ -661,14 +686,41 @@ function getProductImage($image) {
 }
 
 @media (max-width: 576px) {
+    .hero-headline {
+        font-size: 1.4rem;
+        margin-bottom: 1rem;
+        padding: 0 10px;
+    }
+    
+    .hero-subheadline {
+        font-size: 0.9rem;
+        margin-bottom: 1.5rem;
+        padding: 0 10px;
+    }
+    
     .hero-actions {
         flex-direction: column;
         align-items: center;
+        margin-top: 2rem;
+    }
+    
+    .btn-see-more {
+        padding: 10px 35px;
+        font-size: 0.85rem;
+        letter-spacing: 1px;
     }
     
     .btn-modern {
         width: 100%;
         max-width: 280px;
+    }
+    
+    .hero-background {
+        padding: 40px 0;
+    }
+    
+    .min-vh-75 {
+        min-height: auto;
     }
     
     .product-content {
@@ -677,6 +729,41 @@ function getProductImage($image) {
     
     .feature-card {
         padding: 1.5rem 1rem;
+    }
+}
+
+@media (max-width: 400px) {
+    .hero-headline {
+        font-size: 1.2rem;
+        margin-bottom: 0.75rem;
+        padding: 0 5px;
+        line-height: 1.4;
+    }
+    
+    .hero-subheadline {
+        font-size: 0.8rem;
+        margin-bottom: 1.25rem;
+        padding: 0 5px;
+    }
+    
+    .btn-see-more {
+        padding: 9px 30px;
+        font-size: 0.8rem;
+        letter-spacing: 0.5px;
+    }
+    
+    .hero-background {
+        padding: 30px 0;
+    }
+    
+    .social-icons-hero {
+        gap: 10px;
+    }
+    
+    .social-icon-hero {
+        width: 35px;
+        height: 35px;
+        font-size: 0.9rem;
     }
 }
 

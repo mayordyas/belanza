@@ -96,23 +96,6 @@ try {
                 <td><?php echo date('d/m/Y H:i', strtotime($order['order_date'])); ?></td>
             </tr>
             <tr>
-                <td><strong>Status:</strong></td>
-                <td>
-                    <span class="badge bg-<?php 
-                        switch($order['status']) {
-                            case 'pending': echo 'warning'; break;
-                            case 'processing': echo 'info'; break;
-                            case 'shipped': echo 'primary'; break;
-                            case 'delivered': echo 'success'; break;
-                            case 'cancelled': echo 'danger'; break;
-                            default: echo 'secondary';
-                        }
-                    ?>">
-                        <?php echo ucfirst($order['status']); ?>
-                    </span>
-                </td>
-            </tr>
-            <tr>
                 <td><strong>Pembayaran:</strong></td>
                 <td><?php echo htmlspecialchars($order['payment_method']); ?></td>
             </tr>

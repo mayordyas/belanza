@@ -10,15 +10,34 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
 
 $page_title = 'Kelola Produk - Admin';
 
+// Handle success message from URL parameter (e.g., from edit_product.php)
+if (isset($_GET['success'])) {
+    $success_message = $_GET['success'];
+}
+
+// Handle error message from URL parameter
+if (isset($_GET['error'])) {
+    switch ($_GET['error']) {
+        case 'invalid_id':
+            $error_message = "ID produk tidak valid!";
+            break;
+        case 'product_not_found':
+            $error_message = "Produk tidak ditemukan!";
+            break;
+        case 'database_error':
+            $error_message = "Terjadi kesalahan database!";
+            break;
+        default:
+            $error_message = "Terjadi kesalahan!";
+            break;
+    }
+}
+
 // Handle product deletion
 if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
     $product_id = $_GET['delete'];
     
     try {
-        // Start transaction
-        $pdo->beginTransaction();
-        
-        // Get product data before deletion
         $stmt = $pdo->prepare("SELECT * FROM products WHERE id = ?");
         $stmt->execute([$product_id]);
         $product = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -26,34 +45,6 @@ if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
         if (!$product) {
             $error_message = "Produk tidak ditemukan!";
         } else {
-            // Check if product is in any orders
-            $stmt = $pdo->prepare("SELECT COUNT(*) as order_count FROM order_items WHERE product_id = ?");
-            $stmt->execute([$product_id]);
-            $order_count = $stmt->fetch()['order_count'];
-            
-            // Note: Cart table doesn't exist in current database schema
-            // Skipping cart cleanup since table is not implemented
-            
-            if ($order_count > 0) {
-                // Update order_items to preserve product info for order history
-                // Add product_name and product_price columns if they don't exist
-                try {
-                    $pdo->exec("ALTER TABLE order_items 
-                               ADD COLUMN product_name VARCHAR(255) NULL,
-                               ADD COLUMN product_price DECIMAL(10,2) NULL");
-                } catch(PDOException $e) {
-                    // Columns might already exist, continue
-                }
-                
-                $stmt = $pdo->prepare("
-                    UPDATE order_items 
-                    SET product_name = ?, product_price = ?, product_id = NULL 
-                    WHERE product_id = ?
-                ");
-                $stmt->execute([$product['name'], $product['price'], $product_id]);
-            }
-            
-            // Now delete the product
             $stmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
             if ($stmt->execute([$product_id])) {
                 // Delete image file if exists
@@ -72,20 +63,12 @@ if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
                     }
                 }
                 
-                $pdo->commit();
-                
-                if ($order_count > 0) {
-                    $success_message = "Produk berhasil dihapus! Data riwayat pesanan telah diperbarui.";
-                } else {
-                    $success_message = "Produk berhasil dihapus!";
-                }
+                $success_message = "Produk berhasil dihapus!";
             } else {
-                $pdo->rollback();
                 $error_message = "Gagal menghapus produk!";
             }
         }
     } catch(PDOException $e) {
-        $pdo->rollback();
         $error_message = "Terjadi kesalahan: " . $e->getMessage();
     }
 }
@@ -114,50 +97,18 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['bulk_action'])) {
                     break;
                     
                 case 'delete':
-                    // Get products data before deletion
                     $stmt = $pdo->prepare("SELECT * FROM products WHERE id IN ($placeholders)");
                     $stmt->execute($selected_products);
                     $products_to_delete = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     
-                    // Check which products are in orders
-                    $stmt = $pdo->prepare("SELECT DISTINCT product_id FROM order_items WHERE product_id IN ($placeholders)");
-                    $stmt->execute($selected_products);
-                    $products_in_orders = $stmt->fetchAll(PDO::FETCH_COLUMN);
-                    
                     $deleted_count = 0;
-                    $updated_orders_count = 0;
-                    
-                    // Add product_name and product_price columns if they don't exist
-                    try {
-                        $pdo->exec("ALTER TABLE order_items 
-                                   ADD COLUMN product_name VARCHAR(255) NULL,
-                                   ADD COLUMN product_price DECIMAL(10,2) NULL");
-                    } catch(PDOException $e) {
-                        // Columns might already exist, continue
-                    }
                     
                     foreach ($products_to_delete as $product) {
                         $product_id = $product['id'];
                         
-                        // Note: Cart table doesn't exist in current database schema
-                        // Skipping cart cleanup since table is not implemented
-                        
-                        // Check if product is in orders
-                        if (in_array($product_id, $products_in_orders)) {
-                            // Update order_items to preserve product info
-                            $stmt = $pdo->prepare("
-                                UPDATE order_items 
-                                SET product_name = ?, product_price = ?, product_id = NULL 
-                                WHERE product_id = ?
-                            ");
-                            $stmt->execute([$product['name'], $product['price'], $product_id]);
-                            $updated_orders_count++;
-                        }
-                        
-                        // Delete the product
                         $stmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
                         if ($stmt->execute([$product_id])) {
-                            // Delete image file
+                            // Delete image file if exists
                             if (!empty($product['image'])) {
                                 $image_paths = [
                                     '../uploads/products/' . basename($product['image']),
@@ -177,12 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['bulk_action'])) {
                     }
                     
                     $pdo->commit();
-                    
-                    if ($updated_orders_count > 0) {
-                        $success_message = "$deleted_count produk berhasil dihapus! $updated_orders_count produk memiliki riwayat pesanan yang telah diperbarui.";
-                    } else {
-                        $success_message = "$deleted_count produk berhasil dihapus!";
-                    }
+                    $success_message = "$deleted_count produk berhasil dihapus!";
                     break;
             }
         } catch(PDOException $e) {
@@ -194,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['bulk_action'])) {
 
 // Pagination and search
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$limit = 10;
+$limit = 12;
 $offset = ($page - 1) * $limit;
 $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 $category_filter = isset($_GET['category']) ? $_GET['category'] : '';
@@ -222,11 +168,9 @@ if (!empty($status_filter)) {
 
 $where_clause = !empty($where_conditions) ? 'WHERE ' . implode(' AND ', $where_conditions) : '';
 
-// Get total count for pagination
+// Get total count
 try {
-    $count_sql = "SELECT COUNT(*) as total FROM products p 
-                  LEFT JOIN categories c ON p.category_id = c.id 
-                  $where_clause";
+    $count_sql = "SELECT COUNT(*) as total FROM products p LEFT JOIN categories c ON p.category_id = c.id $where_clause";
     $stmt = $pdo->prepare($count_sql);
     $stmt->execute($params);
     $total_products = $stmt->fetch()['total'];
@@ -238,22 +182,15 @@ try {
 
 // Get products
 try {
-    $sql = "SELECT p.*, c.name as category_name 
-            FROM products p 
-            LEFT JOIN categories c ON p.category_id = c.id 
-            $where_clause 
-            ORDER BY p.created_at DESC 
-            LIMIT $limit OFFSET $offset";
-    
+    $sql = "SELECT p.*, c.name as category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id $where_clause ORDER BY p.created_at DESC LIMIT $limit OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch(PDOException $e) {
     $products = [];
-    $error_message = "Gagal mengambil data produk: " . $e->getMessage();
 }
 
-// Get categories for filter
+// Get categories
 try {
     $stmt = $pdo->query("SELECT * FROM categories ORDER BY name");
     $categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -261,103 +198,330 @@ try {
     $categories = [];
 }
 
-// Function to get product image URL - FIXED VERSION
-function getProductImageUrl($image, $product_name = '') {
-    if (empty($image)) {
-        return 'https://via.placeholder.com/150x150/f8f9fa/6c757d?text=' . urlencode(substr($product_name ?: 'No Image', 0, 10));
+// Function to get product image URL
+function getProductImageUrl($product) {
+    if (!empty($product['image']) && file_exists('../' . $product['image'])) {
+        return '../' . $product['image'];
     }
-    
-    // Remove any leading slashes or dots to normalize the path
-    $clean_image = ltrim($image, './');
-    
-    // Define possible image paths to check (from admin directory perspective)
-    $image_paths = [
-        '../uploads/products/' . basename($clean_image),     // Standard upload path
-        '../' . $clean_image,                               // If image already has path
-        $clean_image,                                       // Direct path
-        '../assets/images/products/' . basename($clean_image), // Alternative assets path
-        '../images/products/' . basename($clean_image),     // Another common path
-    ];
-    
-    // Check each possible path
-    foreach ($image_paths as $path) {
-        if (file_exists($path)) {
-            // Return the path that works
-            return $path;
-        }
-    }
-    
-    // If it's a URL, return as is
-    if (filter_var($image, FILTER_VALIDATE_URL)) {
-        return $image;
-    }
-    
-    $filename = basename($image);
-    if (isset($sample_images[$filename])) {
-        return $sample_images[$filename];
-    }
-    
-    // Return placeholder if no image found
-    return 'https://via.placeholder.com/150x150/f8f9fa/6c757d?text=' . urlencode(substr($product_name ?: 'No Image', 0, 10));
-}
-
-// Function to check if image exists and return appropriate HTML
-function getProductImageHtml($image, $product_name = '', $alt_text = 'Product Image') {
-    $image_url = getProductImageUrl($image, $product_name);
-    $is_placeholder = strpos($image_url, 'placeholder') !== false;
-    $is_external = strpos($image_url, 'http') === 0;
-    
-    $html = '<div class="product-image-container">';
-    $html .= '<img src="' . htmlspecialchars($image_url) . '" ';
-    $html .= 'class="product-image' . ($is_placeholder ? ' placeholder-image' : '') . '" ';
-    $html .= 'alt="' . htmlspecialchars($alt_text) . '" ';
-    $html .= 'loading="lazy" ';
-    
-    // Add error fallback
-    $fallback_url = 'https://via.placeholder.com/80x80/f8f9fa/6c757d?text=' . urlencode(substr($product_name ?: 'Error', 0, 8));
-    $html .= 'onerror="this.onerror=null; this.src=\'' . $fallback_url . '\'; this.classList.add(\'placeholder-image\');">';
-    
-    // Add overlay for missing images or external images indicator
-    if ($is_placeholder) {
-        $html .= '<div class="image-overlay"><i class="fas fa-image text-muted"></i></div>';
-    } elseif ($is_external) {
-        $html .= '<div class="image-badge"><i class="fas fa-external-link-alt" title="External Image"></i></div>';
-    }
-    
-    // Add image source info for debugging
-    if (!empty($image)) {
-        $html .= '<div class="image-debug" title="DB Path: ' . htmlspecialchars($image) . '">';
-        $html .= '<i class="fas fa-info-circle"></i>';
-        $html .= '</div>';
-    }
-    
-    $html .= '</div>';
-    return $html;
+    return 'https://via.placeholder.com/300x200/f8f9fa/2563eb?text=' . urlencode(substr($product['name'], 0, 15));
 }
 
 include '../includes/header.php';
 include '../includes/navbar.php';
 ?>
 
-<div class="container-fluid mt-4">
-    <div class="row">
-        <div class="col-12">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h1 class="h3">
+<style>
+body {
+    background: #f8f9fa;
+    min-height: 100vh;
+}
+
+.page-header {
+    background: #FFFFFF;
+    border-bottom: 2px solid #e8edf2;
+    padding: 30px 0;
+    margin-bottom: 30px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.page-header h1 {
+    color: #2563eb;
+    font-weight: 700;
+}
+
+.page-header .btn-primary {
+    background: #2563eb;
+    border: none;
+    font-weight: 600;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.page-header .btn-primary:hover {
+    background: #1d4ed8;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+.filter-card {
+    background: #FFFFFF;
+    border: 1px solid #e8edf2;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    margin-bottom: 30px;
+}
+
+.filter-card .card-body {
+    padding: 25px;
+}
+
+.filter-card .form-label {
+    color: #212529;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.filter-card input.form-control,
+.filter-card select.form-select {
+    background-color: #f8f9fa;
+    border: 1px solid #e8edf2;
+    color: #212529;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.filter-card input.form-control:focus,
+.filter-card select.form-select:focus {
+    background-color: #FFFFFF;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.15);
+}
+
+.filter-card .btn-primary {
+    background: #2563eb;
+    border: none;
+    font-weight: 600;
+    border-radius: 8px;
+}
+
+.bulk-actions {
+    background: #FFFFFF;
+    border: 1px solid #e8edf2;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 25px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.product-count {
+    color: #212529;
+    font-weight: 600;
+    margin-bottom: 20px;
+}
+
+.card-product {
+    background: #FFFFFF;
+    border: 1px solid #e8edf2;
+    border-radius: 12px;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    height: 100%;
+}
+
+.card-product:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.15);
+    border-color: #2563eb;
+}
+
+.product-checkbox-wrapper {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 10;
+}
+
+.product-checkbox-wrapper input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    accent-color: #2563eb;
+}
+
+.product-image-container {
+    position: relative;
+    height: 220px;
+    overflow: hidden;
+    background: #f8f9fa;
+}
+
+.product-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s ease;
+}
+
+.card-product:hover .product-image {
+    transform: scale(1.08);
+}
+
+.badge {
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.75rem;
+}
+
+.badge-success {
+    background-color: #10b981 !important;
+}
+
+.badge-danger {
+    background-color: #ef4444 !important;
+}
+
+.badge-warning {
+    background-color: #f59e0b !important;
+    color: white !important;
+}
+
+.badge-info {
+    background-color: #2563eb !important;
+}
+
+.badge-secondary {
+    background-color: #6b7280 !important;
+}
+
+.card-body {
+    padding: 20px;
+}
+
+.product-title {
+    color: #212529;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
+    margin-bottom: 0.8rem;
+    transition: color 0.3s ease;
+}
+
+.card-product:hover .product-title {
+    color: #2563eb;
+}
+
+.product-category {
+    color: #6b7280;
+    font-size: 0.85rem;
+    margin-bottom: 10px;
+}
+
+.product-category i {
+    color: #2563eb;
+}
+
+.product-price {
+    color: #2563eb;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.product-stock {
+    color: #212529;
+    font-size: 0.8rem;
+    background: rgba(37, 99, 235, 0.1);
+    padding: 4px 10px;
+    border-radius: 6px;
+    display: inline-block;
+}
+
+.btn-sm {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.875rem;
+    border-radius: 6px;
+    font-weight: 600;
+}
+
+.btn-outline-primary {
+    color: #2563eb;
+    border-color: #2563eb;
+    transition: all 0.3s ease;
+}
+
+.btn-outline-primary:hover {
+    background-color: #2563eb;
+    border-color: #2563eb;
+    color: #FFFFFF;
+}
+
+.btn-outline-danger {
+    color: #ef4444;
+    border-color: #ef4444;
+    transition: all 0.3s ease;
+}
+
+.btn-outline-danger:hover {
+    background-color: #ef4444;
+    border-color: #ef4444;
+    color: #FFFFFF;
+}
+
+.pagination .page-link {
+    color: #2563eb;
+    border-color: #e8edf2;
+    border-radius: 6px;
+    margin: 0 2px;
+}
+
+.pagination .page-item.active .page-link {
+    background-color: #2563eb;
+    border-color: #2563eb;
+}
+
+.alert {
+    border: none;
+    border-radius: 12px;
+    padding: 15px 20px;
+}
+
+.alert-success {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.alert-danger {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.empty-state {
+    background: #FFFFFF;
+    border: 1px solid #e8edf2;
+    border-radius: 12px;
+    padding: 60px 20px;
+    text-align: center;
+}
+
+.empty-state i {
+    color: #e8edf2;
+    font-size: 5rem;
+    margin-bottom: 20px;
+}
+
+@media (max-width: 768px) {
+    .card-product:hover {
+        transform: none;
+    }
+    
+    .page-header {
+        padding: 20px 0;
+    }
+    
+    .product-image-container {
+        height: 180px;
+    }
+}
+</style>
+
+<div class="page-header">
+    <div class="container">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h1 class="h3 mb-0">
                     <i class="fas fa-box me-2"></i>Kelola Produk
                 </h1>
-                <div>
-                    <button class="btn btn-info me-2" onclick="refreshImages()" title="Refresh All Images">
-                        <i class="fas fa-sync-alt me-2"></i>Refresh Images
-                    </button>
-                    <a href="add_product.php" class="btn btn-primary">
-                        <i class="fas fa-plus me-2"></i>Tambah Produk Baru
-                    </a>
-                </div>
+            </div>
+            <div class="col-md-6 text-md-end mt-3 mt-md-0">
+                <a href="add_product.php" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Tambah Produk
+                </a>
             </div>
         </div>
     </div>
+</div>
 
+<div class="container mb-5">
     <!-- Alert Messages -->
     <?php if (isset($success_message)): ?>
     <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -373,20 +537,15 @@ include '../includes/navbar.php';
     </div>
     <?php endif; ?>
 
-    <!-- Search and Filter -->
-    <div class="card shadow mb-4">
-        <div class="card-header py-3">
-            <h6 class="m-0 fw-bold text-primary">
-                <i class="fas fa-filter me-2"></i>Filter Produk
-            </h6>
-        </div>
+    <!-- Filter Card -->
+    <div class="card filter-card">
         <div class="card-body">
             <form method="GET" class="row g-3">
                 <div class="col-md-4">
                     <label for="search" class="form-label">Cari Produk</label>
                     <input type="text" class="form-control" id="search" name="search" 
                            value="<?php echo htmlspecialchars($search); ?>" 
-                           placeholder="Nama atau deskripsi produk">
+                           placeholder="Nama atau deskripsi">
                 </div>
                 <div class="col-md-3">
                     <label for="category" class="form-label">Kategori</label>
@@ -417,217 +576,166 @@ include '../includes/navbar.php';
         </div>
     </div>
 
-    <!-- Products Table -->
-    <div class="card shadow">
-        <div class="card-header py-3 d-flex justify-content-between align-items-center">
-            <h6 class="m-0 fw-bold text-primary">
-                <i class="fas fa-list me-2"></i>Daftar Produk
-                <span class="badge bg-primary ms-2"><?php echo $total_products; ?> produk</span>
-            </h6>
+    <!-- Bulk Actions Form -->
+    <form method="POST" id="bulkForm">
+        <!-- Bulk Actions Bar -->
+        <div class="bulk-actions">
+            <div class="row align-items-center">
+                <div class="col-md-6">
+                    <div class="input-group">
+                        <select class="form-select" name="bulk_action" required>
+                            <option value="">Pilih Aksi</option>
+                            <option value="activate">Aktifkan</option>
+                            <option value="deactivate">Nonaktifkan</option>
+                            <option value="delete">Hapus</option>
+                        </select>
+                        <button type="submit" class="btn btn-primary" onclick="return confirmBulkAction()">
+                            <i class="fas fa-check me-2"></i>Jalankan
+                        </button>
+                    </div>
+                </div>
+                <div class="col-md-6 text-md-end mt-3 mt-md-0">
+                    <label class="me-3">
+                        <input type="checkbox" id="selectAll" class="form-check-input me-2">
+                        Pilih Semua
+                    </label>
+                    <span class="text-muted">
+                        <span id="selectedCount">0</span> produk dipilih
+                    </span>
+                </div>
+            </div>
         </div>
-        <div class="card-body">
+
+        <!-- Products Grid -->
+        <div class="row">
             <?php if (empty($products)): ?>
-                <div class="text-center py-4">
-                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
-                    <p class="text-muted">Tidak ada produk ditemukan</p>
-                    <a href="add_product.php" class="btn btn-primary">
-                        <i class="fas fa-plus me-2"></i>Tambah Produk Pertama
-                    </a>
+                <div class="col-12">
+                    <div class="empty-state">
+                        <i class="fas fa-box-open"></i>
+                        <h4>Produk tidak ditemukan</h4>
+                        <p class="text-muted">Belum ada produk atau hasil pencarian tidak ditemukan</p>
+                        <a href="add_product.php" class="btn btn-primary mt-3">
+                            <i class="fas fa-plus me-2"></i>Tambah Produk
+                        </a>
+                    </div>
                 </div>
             <?php else: ?>
-                <form method="POST" id="bulkForm">
-                    <!-- Bulk Actions -->
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <div class="input-group">
-                                <select class="form-select" name="bulk_action" required>
-                                    <option value="">Pilih Aksi</option>
-                                    <option value="activate">Aktifkan</option>
-                                    <option value="deactivate">Nonaktifkan</option>
-                                    <option value="delete">Hapus Permanen</option>
-                                </select>
-                                <button type="submit" class="btn btn-outline-primary" onclick="return confirmBulkAction()">
-                                    <i class="fas fa-check me-2"></i>Jalankan
-                                </button>
+                <div class="col-12 mb-3">
+                    <p class="product-count"><i class="fas fa-check-circle me-2"></i>Menampilkan <?php echo count($products); ?> dari <?php echo $total_products; ?> produk</p>
+                </div>
+                <?php foreach ($products as $product): ?>
+                <div class="col-lg-3 col-md-4 col-sm-6 mb-4">
+                    <div class="card card-product">
+                        <!-- Checkbox -->
+                        <div class="product-checkbox-wrapper">
+                            <input type="checkbox" name="selected_products[]" 
+                                   value="<?php echo $product['id']; ?>" 
+                                   class="form-check-input product-checkbox">
+                        </div>
+
+                        <!-- Product Image -->
+                        <div class="product-image-container">
+                            <img src="<?php echo getProductImageUrl($product); ?>" 
+                                 class="product-image" 
+                                 alt="<?php echo htmlspecialchars($product['name']); ?>"
+                                 loading="lazy"
+                                 onerror="this.src='https://via.placeholder.com/300x200/f8f9fa/2563eb?text=<?php echo urlencode(substr($product['name'], 0, 10)); ?>';">
+                            
+                            <?php if ($product['stock'] < 10 && $product['stock'] > 0): ?>
+                            <span class="position-absolute top-0 end-0 badge badge-warning m-2">
+                                Stok Menipis
+                            </span>
+                            <?php endif; ?>
+                            
+                            <?php if ($product['stock'] == 0): ?>
+                            <span class="position-absolute top-0 end-0 badge badge-danger m-2">
+                                Habis
+                            </span>
+                            <?php endif; ?>
+                        </div>
+                        
+                        <!-- Product Info -->
+                        <div class="card-body">
+                            <h5 class="product-title"><?php echo htmlspecialchars($product['name']); ?></h5>
+                            
+                            <p class="product-category mb-2">
+                                <i class="fas fa-tag me-1"></i><?php echo htmlspecialchars($product['category_name'] ?? 'Tanpa Kategori'); ?>
+                            </p>
+
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div class="product-price">
+                                    Rp <?php echo number_format($product['price'], 0, ',', '.'); ?>
+                                </div>
+                                <span class="product-stock">
+                                    <i class="fas fa-box me-1"></i><?php echo $product['stock']; ?>
+                                </span>
+                            </div>
+
+                            <div class="mb-3">
+                                <?php if ($product['status'] == 'active'): ?>
+                                    <span class="badge badge-success">Aktif</span>
+                                <?php else: ?>
+                                    <span class="badge badge-secondary">Tidak Aktif</span>
+                                <?php endif; ?>
+                                <span class="badge badge-info ms-1">ID: <?php echo $product['id']; ?></span>
+                            </div>
+                            
+                            <div class="d-grid gap-2">
+                                <a href="edit_product.php?id=<?php echo $product['id']; ?>" 
+                                   class="btn btn-outline-primary btn-sm">
+                                    <i class="fas fa-edit me-1"></i>Edit
+                                </a>
+                                <a href="?delete=<?php echo $product['id']; ?>" 
+                                   class="btn btn-outline-danger btn-sm"
+                                   onclick="return confirm('Yakin ingin menghapus produk ini?')">
+                                    <i class="fas fa-trash me-1"></i>Hapus
+                                </a>
                             </div>
                         </div>
-                        <div class="col-md-6 text-end">
-                            <small class="text-muted">
-                                <span id="selectedCount">0</span> produk dipilih
-                            </small>
-                        </div>
                     </div>
-
-                    <div class="table-responsive">
-                        <table class="table table-bordered table-hover">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th width="50">
-                                        <input type="checkbox" id="selectAll" class="form-check-input">
-                                    </th>
-                                    <th>ID</th>
-                                    <th>Gambar</th>
-                                    <th>Nama Produk</th>
-                                    <th>Kategori</th>
-                                    <th>Harga</th>
-                                    <th>Stok</th>
-                                    <th>Status</th>
-                                    <th>Dibuat</th>
-                                    <th width="150">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($products as $product): ?>
-                                <tr>
-                                    <td>
-                                        <input type="checkbox" name="selected_products[]" 
-                                               value="<?php echo $product['id']; ?>" 
-                                               class="form-check-input product-checkbox">
-                                    </td>
-                                    <td><strong><?php echo $product['id']; ?></strong></td>
-                                    <td>
-                                        <?php echo getProductImageHtml($product['image'], $product['name'], $product['name']); ?>
-                                        <!-- Debug info for image path -->
-                                        <?php if (!empty($product['image'])): ?>
-                                        <small class="text-muted d-block mt-1" title="Database path: <?php echo htmlspecialchars($product['image']); ?>">
-                                            <i class="fas fa-database me-1"></i><?php echo basename($product['image']); ?>
-                                        </small>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <div>
-                                            <strong><?php echo htmlspecialchars($product['name']); ?></strong>
-                                            <?php if (!empty($product['description'])): ?>
-                                            <br><small class="text-muted"><?php echo htmlspecialchars(substr($product['description'], 0, 50)) . (strlen($product['description']) > 50 ? '...' : ''); ?></small>
-                                            <?php endif; ?>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-info">
-                                            <?php echo htmlspecialchars($product['category_name'] ?? 'Tanpa Kategori'); ?>
-                                        </span>
-                                    </td>
-                                    <td><strong>Rp <?php echo number_format($product['price'], 0, ',', '.'); ?></strong></td>
-                                    <td>
-                                        <?php if ($product['stock'] == 0): ?>
-                                            <span class="badge bg-danger"><?php echo $product['stock']; ?> - Habis</span>
-                                        <?php elseif ($product['stock'] < 10): ?>
-                                            <span class="badge bg-warning text-dark"><?php echo $product['stock']; ?> - Menipis</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-success"><?php echo $product['stock']; ?></span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <?php if ($product['status'] == 'active'): ?>
-                                            <span class="badge bg-success">Aktif</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-secondary">Tidak Aktif</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td><?php echo date('d/m/Y', strtotime($product['created_at'])); ?></td>
-                                    <td>
-                                        <div class="btn-group" role="group">
-                                            <a href="edit_product.php?id=<?php echo $product['id']; ?>" 
-                                               class="btn btn-sm btn-outline-primary" title="Edit">
-                                                <i class="fas fa-edit"></i>
-                                            </a>
-                                            <a href="../pages/product_detail.php?id=<?php echo $product['id']; ?>" 
-                                               class="btn btn-sm btn-outline-info" target="_blank" title="Lihat Detail">
-                                                <i class="fas fa-eye"></i>
-                                            </a>
-                                            <a href="delete_product.php?id=<?php echo $product['id']; ?>" 
-                                               class="btn btn-sm btn-outline-danger"
-                                               title="Hapus Permanen">
-                                                <i class="fas fa-trash"></i>
-                                            </a>
-                                        </div>
-                                    </td>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </form>
-
-                <!-- Pagination -->
-                <?php if ($total_pages > 1): ?>
-                <nav aria-label="Product pagination" class="mt-4">
-                    <ul class="pagination justify-content-center">
-                        <!-- Previous Page -->
-                        <?php if ($page > 1): ?>
-                        <li class="page-item">
-                            <a class="page-link" href="?page=<?php echo ($page - 1); ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
-                                <i class="fas fa-chevron-left"></i> Sebelumnya
-                            </a>
-                        </li>
-                        <?php endif; ?>
-
-                        <!-- Page Numbers -->
-                        <?php 
-                        $start_page = max(1, $page - 2);
-                        $end_page = min($total_pages, $page + 2);
-                        ?>
-
-                        <?php if ($start_page > 1): ?>
-                        <li class="page-item">
-                            <a class="page-link" href="?page=1&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">1</a>
-                        </li>
-                        <?php if ($start_page > 2): ?>
-                        <li class="page-item disabled">
-                            <span class="page-link">...</span>
-                        </li>
-                        <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php for ($i = $start_page; $i <= $end_page; $i++): ?>
-                        <li class="page-item <?php echo ($i == $page) ? 'active' : ''; ?>">
-                            <a class="page-link" href="?page=<?php echo $i; ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
-                                <?php echo $i; ?>
-                            </a>
-                        </li>
-                        <?php endfor; ?>
-
-                        <?php if ($end_page < $total_pages): ?>
-                        <?php if ($end_page < $total_pages - 1): ?>
-                        <li class="page-item disabled">
-                            <span class="page-link">...</span>
-                        </li>
-                        <?php endif; ?>
-                        <li class="page-item">
-                            <a class="page-link" href="?page=<?php echo $total_pages; ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
-                                <?php echo $total_pages; ?>
-                            </a>
-                        </li>
-                        <?php endif; ?>
-
-                        <!-- Next Page -->
-                        <?php if ($page < $total_pages): ?>
-                        <li class="page-item">
-                            <a class="page-link" href="?page=<?php echo ($page + 1); ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
-                                Selanjutnya <i class="fas fa-chevron-right"></i>
-                            </a>
-                        </li>
-                        <?php endif; ?>
-                    </ul>
-                </nav>
-
-                <!-- Pagination Info -->
-                <div class="text-center mt-3">
-                    <small class="text-muted">
-                        Menampilkan <?php echo (($page - 1) * $limit + 1); ?> - 
-                        <?php echo min($page * $limit, $total_products); ?> dari 
-                        <?php echo $total_products; ?> produk
-                    </small>
                 </div>
-                <?php endif; ?>
+                <?php endforeach; ?>
             <?php endif; ?>
         </div>
-    </div>
+    </form>
+
+    <!-- Pagination -->
+    <?php if ($total_pages > 1): ?>
+    <nav aria-label="Pagination" class="mt-4">
+        <ul class="pagination justify-content-center">
+            <?php if ($page > 1): ?>
+            <li class="page-item">
+                <a class="page-link" href="?page=<?php echo ($page - 1); ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
+                    <i class="fas fa-chevron-left"></i>
+                </a>
+            </li>
+            <?php endif; ?>
+
+            <?php 
+            $start_page = max(1, $page - 2);
+            $end_page = min($total_pages, $page + 2);
+            
+            for ($i = $start_page; $i <= $end_page; $i++): ?>
+            <li class="page-item <?php echo ($i == $page) ? 'active' : ''; ?>">
+                <a class="page-link" href="?page=<?php echo $i; ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
+                    <?php echo $i; ?>
+                </a>
+            </li>
+            <?php endfor; ?>
+
+            <?php if ($page < $total_pages): ?>
+            <li class="page-item">
+                <a class="page-link" href="?page=<?php echo ($page + 1); ?>&search=<?php echo urlencode($search); ?>&category=<?php echo $category_filter; ?>&status=<?php echo $status_filter; ?>">
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+            </li>
+            <?php endif; ?>
+        </ul>
+    </nav>
+    <?php endif; ?>
 </div>
 
-<!-- JavaScript -->
 <script>
-// Confirm bulk action with enhanced warning for delete
 function confirmBulkAction() {
     const checkedCheckboxes = document.querySelectorAll('.product-checkbox:checked');
     const selectedAction = document.querySelector('select[name="bulk_action"]').value;
@@ -642,37 +750,28 @@ function confirmBulkAction() {
         return false;
     }
     
-    let actionText = '';
-    let confirmMessage = '';
-    
+    let message = '';
     switch (selectedAction) {
         case 'activate':
-            actionText = 'mengaktifkan';
-            confirmMessage = `Apakah Anda yakin ingin ${actionText} ${checkedCheckboxes.length} produk yang dipilih?`;
+            message = `Aktifkan ${checkedCheckboxes.length} produk yang dipilih?`;
             break;
         case 'deactivate':
-            actionText = 'menonaktifkan';
-            confirmMessage = `Apakah Anda yakin ingin ${actionText} ${checkedCheckboxes.length} produk yang dipilih?`;
+            message = `Nonaktifkan ${checkedCheckboxes.length} produk yang dipilih?`;
             break;
         case 'delete':
-            actionText = 'menghapus secara PERMANEN';
-            confirmMessage = `PERINGATAN!\n\nAnda akan ${actionText} ${checkedCheckboxes.length} produk yang dipilih.\n\n`;
-            confirmMessage += 'Tindakan ini tidak dapat dibatalkan!\n';
-            confirmMessage += 'Produk yang terdapat dalam pesanan akan tetap dihapus, namun data riwayat pesanan akan diperbarui.\n\n';
-            confirmMessage += 'Apakah Anda yakin ingin melanjutkan?';
+            message = `PERINGATAN!\n\nHapus ${checkedCheckboxes.length} produk yang dipilih?\n\nTindakan ini tidak dapat dibatalkan!`;
             break;
     }
     
-    return confirm(confirmMessage);
+    return confirm(message);
 }
 
 document.addEventListener('DOMContentLoaded', function() {
     const selectAllCheckbox = document.getElementById('selectAll');
     const productCheckboxes = document.querySelectorAll('.product-checkbox');
     const selectedCountElement = document.getElementById('selectedCount');
-    const bulkForm = document.getElementById('bulkForm');
 
-    // Handle Select All checkbox
+    // Handle Select All
     selectAllCheckbox.addEventListener('change', function() {
         productCheckboxes.forEach(checkbox => {
             checkbox.checked = this.checked;
@@ -680,7 +779,7 @@ document.addEventListener('DOMContentLoaded', function() {
         updateSelectedCount();
     });
 
-    // Handle individual product checkboxes
+    // Handle individual checkboxes
     productCheckboxes.forEach(checkbox => {
         checkbox.addEventListener('change', function() {
             updateSelectAllState();
@@ -688,68 +787,22 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Update Select All checkbox state
     function updateSelectAllState() {
         const checkedCheckboxes = document.querySelectorAll('.product-checkbox:checked');
         selectAllCheckbox.checked = checkedCheckboxes.length === productCheckboxes.length;
         selectAllCheckbox.indeterminate = checkedCheckboxes.length > 0 && checkedCheckboxes.length < productCheckboxes.length;
     }
 
-    // Update selected count display
     function updateSelectedCount() {
         const checkedCheckboxes = document.querySelectorAll('.product-checkbox:checked');
         selectedCountElement.textContent = checkedCheckboxes.length;
     }
 
-    // Auto-clear search input on focus
-    const searchInput = document.getElementById('search');
-    if (searchInput) {
-        searchInput.addEventListener('focus', function() {
-            this.select();
-        });
-    }
-
-    // Auto-submit form on Enter key in search
-    searchInput?.addEventListener('keypress', function(e) {
-        if (e.key === 'Enter') {
-            this.form.submit();
-        }
-    });
-
-    // Initialize counts
+    // Initialize
     updateSelectedCount();
     updateSelectAllState();
 
-    // Handle image loading errors with enhanced retry mechanism
-    const images = document.querySelectorAll('.product-image');
-    images.forEach(img => {
-        // Add loading indicator
-        img.addEventListener('loadstart', function() {
-            this.style.opacity = '0.5';
-        });
-
-        img.addEventListener('load', function() {
-            this.style.opacity = '1';
-            this.classList.remove('loading-error');
-        });
-
-        img.addEventListener('error', function() {
-            this.style.opacity = '1';
-            this.classList.add('loading-error');
-            
-            if (!this.dataset.retried) {
-                this.dataset.retried = 'true';
-                console.log('Image load failed, trying fallback:', this.src);
-                
-                // Try to extract filename and create a better placeholder
-                const productName = this.alt || 'Product';
-                const fallbackUrl = `https://via.placeholder.com/150x150/f8f9fa/6c757d?text=${encodeURIComponent(productName.substring(0, 10))}`;
-                this.src = fallbackUrl;
-            }
-        });
-    });
-
-    // Auto-hide alerts after 5 seconds
+    // Auto-hide alerts
     const alerts = document.querySelectorAll('.alert-dismissible');
     alerts.forEach(alert => {
         setTimeout(() => {
@@ -758,394 +811,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 5000);
     });
 });
-
-// Function to refresh images
-function refreshImages() {
-    const images = document.querySelectorAll('.product-image');
-    let refreshCount = 0;
-    const totalImages = images.length;
-    
-    // Show loading indicator
-    const refreshBtn = document.querySelector('[onclick="refreshImages()"]');
-    const originalText = refreshBtn.innerHTML;
-    refreshBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Refreshing...';
-    refreshBtn.disabled = true;
-    
-    images.forEach((img, index) => {
-        // Add timestamp to force reload
-        const originalSrc = img.src;
-        const separator = originalSrc.includes('?') ? '&' : '?';
-        img.src = originalSrc + separator + 't=' + Date.now();
-        
-        // Count loaded images
-        const handleLoad = () => {
-            refreshCount++;
-            if (refreshCount === totalImages) {
-                refreshBtn.innerHTML = originalText;
-                refreshBtn.disabled = false;
-                showNotification('success', 'Gambar berhasil direfresh!');
-            }
-        };
-        
-        img.addEventListener('load', handleLoad, { once: true });
-        img.addEventListener('error', handleLoad, { once: true });
-    });
-    
-    // Fallback timeout
-    setTimeout(() => {
-        if (refreshCount < totalImages) {
-            refreshBtn.innerHTML = originalText;
-            refreshBtn.disabled = false;
-            showNotification('warning', 'Beberapa gambar mungkin tidak dapat direfresh');
-        }
-    }, 10000);
-}
-
-// Notification function
-function showNotification(type, message) {
-    const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-danger' : 'alert-warning';
-    const iconClass = type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-exclamation-triangle';
-    
-    const notification = document.createElement('div');
-    notification.className = `alert ${alertClass} alert-dismissible fade show position-fixed`;
-    notification.style.cssText = 'top: 20px; right: 20px; z-index: 1060; min-width: 300px;';
-    notification.innerHTML = `
-        <i class="fas ${iconClass} me-2"></i>${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    
-    document.body.appendChild(notification);
-    
-    // Auto remove after 5 seconds
-    setTimeout(() => {
-        if (notification.parentNode) {
-            notification.remove();
-        }
-    }, 5000);
-}
 </script>
-
-<!-- Enhanced CSS for better styling -->
-<style>
-.table th {
-    background-color: #343a40;
-    color: white;
-    font-weight: 600;
-    border-color: #454d55;
-}
-
-.table-hover tbody tr:hover {
-    background-color: rgba(0, 123, 255, 0.075);
-}
-
-.btn-group .btn {
-    border-radius: 0.25rem;
-    margin-right: 2px;
-}
-
-.badge {
-    font-size: 0.75em;
-}
-
-.pagination .page-link {
-    color: #007bff;
-    border-color: #dee2e6;
-}
-
-.pagination .page-item.active .page-link {
-    background-color: #007bff;
-    border-color: #007bff;
-}
-
-.alert {
-    border: none;
-    border-radius: 0.5rem;
-}
-
-.card {
-    border: none;
-    border-radius: 0.75rem;
-}
-
-.card-header {
-    background-color: #f8f9fa;
-    border-bottom: 1px solid #e9ecef;
-    border-radius: 0.75rem 0.75rem 0 0 !important;
-}
-
-.form-control:focus,
-.form-select:focus {
-    border-color: #007bff;
-    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
-}
-
-.btn-outline-primary:hover {
-    background-color: #007bff;
-    border-color: #007bff;
-}
-
-.btn-outline-danger:hover {
-    background-color: #dc3545;
-    border-color: #dc3545;
-}
-
-.btn-outline-info:hover {
-    background-color: #17a2b8;
-    border-color: #17a2b8;
-}
-
-/* Enhanced Product image styling */
-.product-image-container {
-    width: 80px;
-    height: 80px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    border-radius: 12px;
-    border: 2px solid #dee2e6;
-    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-    position: relative;
-    transition: all 0.3s ease;
-    cursor: pointer;
-}
-
-.product-image-container:hover {
-    transform: scale(1.05);
-    border-color: #007bff;
-    box-shadow: 0 8px 20px rgba(0,0,0,0.15);
-}
-
-.product-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 10px;
-    transition: all 0.3s ease;
-}
-
-.product-image.placeholder-image {
-    opacity: 0.8;
-    filter: grayscale(20%);
-}
-
-.product-image.loading-error {
-    opacity: 0.6;
-    filter: grayscale(100%);
-}
-
-/* Image overlay for missing images */
-.image-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(248, 249, 250, 0.95);
-    border-radius: 10px;
-    backdrop-filter: blur(5px);
-}
-
-.image-overlay i {
-    font-size: 28px;
-    color: #6c757d;
-    opacity: 0.7;
-}
-
-/* Image badge for external images */
-.image-badge {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 20px;
-    height: 20px;
-    background: rgba(0, 123, 255, 0.9);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    color: white;
-}
-
-/* Debug info styling */
-.image-debug {
-    position: absolute;
-    bottom: 4px;
-    left: 4px;
-    width: 16px;
-    height: 16px;
-    background: rgba(108, 117, 125, 0.8);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 8px;
-    color: white;
-    cursor: help;
-}
-
-/* Enhanced animations */
-.product-image-container:hover .product-image {
-    transform: scale(1.1);
-}
-
-.product-image-container:hover .image-overlay {
-    background: rgba(0, 123, 255, 0.1);
-}
-
-/* Click effect for image containers */
-.product-image-container:active {
-    transform: scale(0.95);
-    transition: transform 0.1s ease;
-}
-
-/* Status badges enhanced styling */
-.badge.bg-success {
-    background: linear-gradient(135deg, #28a745, #20c997) !important;
-    box-shadow: 0 2px 4px rgba(40, 167, 69, 0.3);
-}
-
-.badge.bg-danger {
-    background: linear-gradient(135deg, #dc3545, #e83e8c) !important;
-    box-shadow: 0 2px 4px rgba(220, 53, 69, 0.3);
-}
-
-.badge.bg-warning {
-    background: linear-gradient(135deg, #ffc107, #fd7e14) !important;
-    box-shadow: 0 2px 4px rgba(255, 193, 7, 0.3);
-    color: #212529 !important;
-}
-
-.badge.bg-info {
-    background: linear-gradient(135deg, #17a2b8, #6f42c1) !important;
-    box-shadow: 0 2px 4px rgba(23, 162, 184, 0.3);
-}
-
-.badge.bg-secondary {
-    background: linear-gradient(135deg, #6c757d, #495057) !important;
-    box-shadow: 0 2px 4px rgba(108, 117, 125, 0.3);
-}
-
-/* Improved table styling */
-.table-hover tbody tr:hover .product-image-container {
-    border-color: #007bff;
-    box-shadow: 0 4px 12px rgba(0, 123, 255, 0.2);
-}
-
-/* Enhanced alert styling */
-.alert-success {
-    background: linear-gradient(135deg, #d4edda, #c3e6cb);
-    border-color: #c3e6cb;
-    color: #155724;
-}
-
-.alert-danger {
-    background: linear-gradient(135deg, #f8d7da, #f5c6cb);
-    border-color: #f5c6cb;
-    color: #721c24;
-}
-
-.alert-warning {
-    background: linear-gradient(135deg, #fff3cd, #ffeaa7);
-    border-color: #ffeaa7;
-    color: #856404;
-}
-
-/* Loading spinner for buttons */
-.btn .fa-spinner {
-    animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
-
-/* Custom checkbox styling */
-.form-check-input:checked {
-    background-color: #007bff;
-    border-color: #007bff;
-}
-
-.form-check-input:indeterminate {
-    background-color: #6c757d;
-    border-color: #6c757d;
-}
-
-/* Focus states for accessibility */
-.product-image-container:focus {
-    outline: 2px solid #007bff;
-    outline-offset: 2px;
-}
-
-.btn:focus {
-    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
-}
-
-/* Responsive improvements */
-@media (max-width: 768px) {
-    .table-responsive {
-        font-size: 0.875rem;
-    }
-    
-    .btn-group .btn {
-        padding: 0.25rem 0.5rem;
-        font-size: 0.75rem;
-    }
-    
-    .badge {
-        font-size: 0.65em;
-    }
-    
-    .product-image-container {
-        width: 60px;
-        height: 60px;
-    }
-    
-    .image-overlay i {
-        font-size: 20px;
-    }
-}
-
-/* Enhanced button hover effects */
-.btn-outline-danger {
-    position: relative;
-    overflow: hidden;
-}
-
-.btn-outline-danger::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -100%;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(220, 53, 69, 0.2), transparent);
-    transition: left 0.5s;
-}
-
-.btn-outline-danger:hover::before {
-    left: 100%;
-}
-
-/* Print styles */
-@media print {
-    .btn, .alert, .pagination {
-        display: none !important;
-    }
-    
-    .table {
-        border-collapse: collapse !important;
-    }
-    
-    .table th, .table td {
-        border: 1px solid #000 !important;
-    }
-}
-</style>
 
 <?php include '../includes/footer.php'; ?>

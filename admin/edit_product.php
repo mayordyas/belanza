@@ -106,10 +106,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         }
                     }
                     
-                    // Refresh product data
-                    $stmt = $pdo->prepare("SELECT p.*, c.name as category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = ?");
-                    $stmt->execute([$product_id]);
-                    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+                    // Redirect to manage products page with success message
+                    header('Location: manage_products.php?success=' . urlencode($success_message));
+                    exit;
                 } else {
                     $error_message = "Gagal mengupdate produk!";
                     // If image was uploaded but database update failed, delete the new image
@@ -584,7 +583,6 @@ include '../includes/navbar.php';
     </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
 <script>
 // Store original image source
 const originalImageSrc = "<?php echo $current_image_src; ?>";
